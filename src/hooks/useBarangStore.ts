@@ -1,9 +1,31 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Barang, Kategori, SortOption } from "@/lib/types";
+import { Barang, Kategori, SatuanBarang, SortOption } from "@/lib/types";
 import { INITIAL_DATA } from "@/lib/data";
-import { generateId, getSubtotal } from "@/lib/utils";
+import {
+  generateId,
+  getBarangUnitStock,
+  getSubtotal,
+  getTotalBarangStock,
+  isBarangUnitConfigured,
+} from "@/lib/utils";
+
+function migrateBarangList(items: Barang[]): Barang[] {
+  return items.map((item) => ({
+    ...item,
+    hargaJual: item.hargaJual || item.hargaSatuan,
+    qtyPcs: item.qtyPcs ?? 0,
+    hargaSatuanPcs: item.hargaSatuanPcs ?? 0,
+    hargaJualPcs: item.hargaJualPcs ?? 0,
+    qtyPack: item.qtyPack ?? 0,
+    hargaSatuanPack: item.hargaSatuanPack ?? 0,
+    hargaJualPack: item.hargaJualPack ?? 0,
+    qtyRentengan: item.qtyRentengan ?? 0,
+    hargaSatuanRentengan: item.hargaSatuanRentengan ?? 0,
+    hargaJualRentengan: item.hargaJualRentengan ?? 0,
+  }));
+}
 
 export function useBarangStore() {
   const [data, setData] = useState<Barang[]>([]);
@@ -15,12 +37,7 @@ export function useBarangStore() {
     fetch("/api/barang")
       .then((res) => res.json())
       .then((items: Barang[]) => {
-        // Migrate old data: add hargaJual if missing
-        const migrated = items.map((item) => ({
-          ...item,
-          hargaJual: item.hargaJual || item.hargaSatuan,
-        }));
-        setData(migrated);
+        setData(migrateBarangList(items));
         setIsLoaded(true);
       })
       .catch(() => {
@@ -29,11 +46,7 @@ export function useBarangStore() {
           const stored = localStorage.getItem("-dashboard-data");
           if (stored) {
             const items: Barang[] = JSON.parse(stored);
-            const migrated = items.map((item) => ({
-              ...item,
-              hargaJual: item.hargaJual || item.hargaSatuan,
-            }));
-            setData(migrated);
+            setData(migrateBarangList(items));
           } else {
             setData(INITIAL_DATA);
           }
@@ -115,10 +128,21 @@ export function useBarangStore() {
   const totalNilai = data.reduce((sum, item) => sum + getSubtotal(item), 0);
   const totalJenis = data.length;
   const totalQty = data.reduce((sum, item) => sum + item.qty, 0);
+  const totalQtyPcs = data.reduce((sum, item) => sum + (item.qtyPcs ?? 0), 0);
+  const totalQtyPack = data.reduce((sum, item) => sum + (item.qtyPack ?? 0), 0);
+  const totalQtyRentengan = data.reduce(
+    (sum, item) => sum + (item.qtyRentengan ?? 0),
+    0
+  );
 
   // Filtered & sorted
   const getFilteredData = useCallback(
-    (search: string, kategori: Kategori | "Semua", sort: SortOption): Barang[] => {
+    (
+      search: string,
+      kategori: Kategori | "Semua",
+      sort: SortOption,
+      satuan: SatuanBarang | "Semua" = "Semua"
+    ): Barang[] => {
       let filtered = [...data];
 
       if (search.trim()) {
@@ -126,12 +150,19 @@ export function useBarangStore() {
         filtered = filtered.filter(
           (item) =>
             item.nama.toLowerCase().includes(q) ||
-            item.catatan.toLowerCase().includes(q)
+            item.catatan.toLowerCase().includes(q) ||
+            item.kategori.toLowerCase().includes(q)
         );
       }
 
       if (kategori !== "Semua") {
         filtered = filtered.filter((item) => item.kategori === kategori);
+      }
+
+      if (satuan !== "Semua") {
+        filtered = filtered.filter((item) =>
+          isBarangUnitConfigured(item, satuan)
+        );
       }
 
       switch (sort) {
@@ -148,7 +179,11 @@ export function useBarangStore() {
           filtered.sort((a, b) => b.nama.localeCompare(a.nama));
           break;
         case "qty-desc":
-          filtered.sort((a, b) => b.qty - a.qty);
+          filtered.sort((a, b) =>
+            satuan !== "Semua"
+              ? getBarangUnitStock(b, satuan) - getBarangUnitStock(a, satuan)
+              : getTotalBarangStock(b) - getTotalBarangStock(a)
+          );
           break;
       }
 
@@ -163,6 +198,9 @@ export function useBarangStore() {
     totalNilai,
     totalJenis,
     totalQty,
+    totalQtyPcs,
+    totalQtyPack,
+    totalQtyRentengan,
     addBarang,
     updateBarang,
     deleteBarang,

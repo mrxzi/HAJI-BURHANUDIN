@@ -1,4 +1,5 @@
 import { Transaksi } from "./types";
+import { formatUnitSummary, getSatuanShort } from "./utils";
 
 const PRINTER_NAME = "RPP02N";
 const CHUNK_SIZE = 20;
@@ -36,82 +37,7 @@ function formatNum(n: number): string {
   return new Intl.NumberFormat("id-ID").format(n);
 }
 
-/**
- * Load an image from a URL, draw it CENTERED on a full-paper-width canvas,
- * and return ESC/POS raster bitmap bytes (GS v 0).
- */
-async function imageToEscPos(
-  src: string,
-  imgMaxWidth: number = 256,
-  paperWidth: number = 384 // 58mm ≈ 384 dots at 203 DPI
-): Promise<Uint8Array> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => {
-      // Scale image to fit imgMaxWidth while keeping aspect ratio
-      let drawW = img.width;
-      let drawH = img.height;
-      if (drawW > imgMaxWidth) {
-        drawH = Math.round(drawH * (imgMaxWidth / drawW));
-        drawW = imgMaxWidth;
-      }
-
-      // Canvas is full paper width so bitmap is centered by the printer
-      const canvasW = Math.ceil(paperWidth / 8) * 8; // must be multiple of 8
-      const canvasH = drawH;
-
-      const canvas = document.createElement("canvas");
-      canvas.width = canvasW;
-      canvas.height = canvasH;
-      const ctx = canvas.getContext("2d")!;
-      // White background
-      ctx.fillStyle = "#fff";
-      ctx.fillRect(0, 0, canvasW, canvasH);
-      // Draw image centered on the full-width canvas
-      const offsetX = Math.round((canvasW - drawW) / 2);
-      ctx.drawImage(img, offsetX, 0, drawW, drawH);
-
-      const imageData = ctx.getImageData(0, 0, canvasW, canvasH);
-      const pixels = imageData.data;
-
-      const widthBytes = canvasW / 8;
-      // GS v 0 command: 1D 76 30 m xL xH yL yH d1...dk
-      const header = new Uint8Array([
-        0x1d, 0x76, 0x30, 0x00,
-        widthBytes & 0xff, (widthBytes >> 8) & 0xff,
-        canvasH & 0xff, (canvasH >> 8) & 0xff,
-      ]);
-
-      const bitmapData = new Uint8Array(widthBytes * canvasH);
-      for (let y = 0; y < canvasH; y++) {
-        for (let x = 0; x < canvasW; x++) {
-          const idx = (y * canvasW + x) * 4;
-          const r = pixels[idx];
-          const g = pixels[idx + 1];
-          const b = pixels[idx + 2];
-          // Convert to grayscale and threshold
-          const gray = 0.299 * r + 0.587 * g + 0.114 * b;
-          if (gray < 128) {
-            // Dark pixel = 1 (print)
-            const byteIndex = y * widthBytes + Math.floor(x / 8);
-            const bitIndex = 7 - (x % 8);
-            bitmapData[byteIndex] |= 1 << bitIndex;
-          }
-        }
-      }
-
-      const result = new Uint8Array(header.length + bitmapData.length);
-      result.set(header, 0);
-      result.set(bitmapData, header.length);
-      resolve(result);
-    };
-    img.onerror = () => reject(new Error("Gagal memuat gambar logo untuk cetak."));
-    img.src = src;
-  });
-}
-
-/** Build ESC/POS bytes for a Dewanda receipt (58mm). */
+/** Build ESC/POS bytes for a receipt (58mm). */
 export async function buildReceiptEscPos(transaksi: Transaksi): Promise<Uint8Array> {
   const parts: Uint8Array[] = [];
   const enc = encoder();
@@ -122,25 +48,22 @@ export async function buildReceiptEscPos(transaksi: Transaksi): Promise<Uint8Arr
   cmd(0x1b, 0x40); // ESC @ init
   cmd(0x1b, 0x74, 0x00); // ESC t 0 — PC437
 
-  // Header: Logo image
+  // Header: TERIMA KASIH! & HAJI BURHANUDIN
   cmd(0x1b, 0x61, 0x01); // center
-  try {
-    const logoBitmap = await imageToEscPos("/logo.png", 256);
-    parts.push(logoBitmap);
-  } catch {
-    // Fallback to text if image fails
-    cmd(0x1b, 0x45, 0x01); // bold
-    cmd(0x1d, 0x21, 0x11); // 2x width + 2x height
-    push("NUSAJAYA\n");
-    cmd(0x1d, 0x21, 0x00);
-    cmd(0x1b, 0x45, 0x00);
-  }
-  push("\n"); // space below logo
+  cmd(0x1b, 0x45, 0x01); // bold
+  cmd(0x1d, 0x21, 0x11); // 2x width + 2x height
+  push("TERIMA KASIH!\n");
+  cmd(0x1d, 0x21, 0x00);
+  push("HAJI BURHANUDIN\n");
+  cmd(0x1b, 0x45, 0x00);
+  push("\n");
   cmd(0x1b, 0x61, 0x00); // left
   push(divider("=") + "\n");
   push("\n"); // napas sebelum detail
 
-  push(`Nama   : ${transaksi.namaCustomer || "-"}\n`);
+  if (transaksi.namaCustomer) {
+    push(`Nama   : ${transaksi.namaCustomer}\n`);
+  }
   if (transaksi.alamat) {
     push(`Alamat : ${transaksi.alamat}\n`);
   }
@@ -148,8 +71,7 @@ export async function buildReceiptEscPos(transaksi: Transaksi): Promise<Uint8Arr
   push(`Waktu  : ${transaksi.waktu}\n`);
   push(`Kasir  : ${transaksi.kasir}\n`);
   push(`ID     : ${transaksi.id}\n`);
-  const totalDus = transaksi.items.reduce((sum, item) => sum + item.jumlah, 0);
-  push(`T.Dus  : ${totalDus} dus\n`);
+  push(`T.Item : ${formatUnitSummary(transaksi.items, true)}\n`);
   push("\n");
   push(divider() + "\n");
   push("\n");
@@ -158,7 +80,7 @@ export async function buildReceiptEscPos(transaksi: Transaksi): Promise<Uint8Arr
     push(item.namaBarang.slice(0, PAPER_WIDTH) + "\n");
     push(
       row(
-        `${item.jumlah} dus x ${formatNum(item.hargaJual)}`,
+        `${item.jumlah} ${getSatuanShort(item.satuan)} x ${formatNum(item.hargaJual)}`,
         formatNum(item.subtotal)
       ) + "\n"
     );
@@ -182,11 +104,11 @@ export async function buildReceiptEscPos(transaksi: Transaksi): Promise<Uint8Arr
   push(divider() + "\n");
   push("\n");
 
-  // Footer — Powered by NUSAJAYA
+  // Footer — Powered by HAJI BURHANUDIN
   cmd(0x1b, 0x61, 0x01); // center
   push("Powered by\n");
   cmd(0x1b, 0x45, 0x01); // bold
-  push("NUSAJAYA\n");
+  push("HAJI BURHANUDIN\n");
   cmd(0x1b, 0x45, 0x00);
   push("\n\n");
   cmd(0x1d, 0x56, 0x00); // full cut (jika ada)

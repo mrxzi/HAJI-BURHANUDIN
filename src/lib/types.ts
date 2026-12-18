@@ -1,3 +1,7 @@
+export type SatuanBarang = "pcs" | "rentengan" | "pack" | "dus";
+
+export const SATUAN_LIST: SatuanBarang[] = ["pcs", "rentengan", "pack", "dus"];
+
 export interface Barang {
   id: string;
   nama: string;
@@ -5,6 +9,15 @@ export interface Barang {
   qty: number;
   hargaSatuan: number;
   hargaJual: number;
+  qtyPcs?: number;
+  hargaSatuanPcs?: number;
+  hargaJualPcs?: number;
+  qtyPack?: number;
+  hargaSatuanPack?: number;
+  hargaJualPack?: number;
+  qtyRentengan?: number;
+  hargaSatuanRentengan?: number;
+  hargaJualRentengan?: number;
   catatan: string;
   tanggal: string;
   gambar?: string; // base64 data URL
@@ -12,17 +25,41 @@ export interface Barang {
 
 export type Kategori =
   | "Jajanan/Snack"
+  | "Makanan Ringan"
+  | "Biskuit & Wafer"
+  | "Roti & Kue"
+  | "Permen & Cokelat"
+  | "Kacang & Keripik"
   | "Mie Instan"
-  | "Sabun & Deterjen"
+  | "Makanan Instan & Kaleng"
+  | "Bumbu Dapur & Saus"
+  | "Bahan Kue"
+  | "Frozen Food"
+  | "Susu & Olahan"
+  | "Kopi, Teh & Sereal"
+  | "Minuman"
   | "Sembako"
-  | "Minuman";
+  | "Sabun & Deterjen"
+  | "Lainnya";
 
 export const KATEGORI_LIST: Kategori[] = [
   "Jajanan/Snack",
+  "Makanan Ringan",
+  "Biskuit & Wafer",
+  "Roti & Kue",
+  "Permen & Cokelat",
+  "Kacang & Keripik",
   "Mie Instan",
-  "Sabun & Deterjen",
-  "Sembako",
+  "Makanan Instan & Kaleng",
+  "Bumbu Dapur & Saus",
+  "Bahan Kue",
+  "Frozen Food",
+  "Susu & Olahan",
+  "Kopi, Teh & Sereal",
   "Minuman",
+  "Sembako",
+  "Sabun & Deterjen",
+  "Lainnya",
 ];
 
 export type SortOption =
@@ -35,6 +72,7 @@ export type SortOption =
 // Cart item for checkout
 export interface CartItem {
   barang: Barang;
+  satuan: SatuanBarang;
   jumlah: number;
 }
 
@@ -51,6 +89,7 @@ export interface Transaksi {
   items: {
     namaBarang: string;
     gambar?: string;
+    satuan?: SatuanBarang;
     jumlah: number;
     hargaSatuan: number;
     hargaJual: number;

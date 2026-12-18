@@ -2,9 +2,27 @@
 
 import { useState, useEffect, useMemo, useRef } from "react";
 import { X, ImagePlus, Trash2 } from "lucide-react";
-import { Barang, Kategori, KATEGORI_LIST } from "@/lib/types";
-import { formatRupiah, generateId } from "@/lib/utils";
+import { Barang, Kategori, KATEGORI_LIST, SATUAN_LIST, SatuanBarang } from "@/lib/types";
+import { formatRupiah, generateId, SATUAN_META } from "@/lib/utils";
 import { useTheme } from "./ThemeProvider";
+
+type UnitFieldState = Record<SatuanBarang, { qty: string; beli: string; jual: string }>;
+
+function buildEmptyUnitFields(): UnitFieldState {
+  return {
+    pcs: { qty: "", beli: "", jual: "" },
+    rentengan: { qty: "", beli: "", jual: "" },
+    pack: { qty: "", beli: "", jual: "" },
+    dus: { qty: "", beli: "", jual: "" },
+  };
+}
+
+const UNIT_TITLE_COLORS: Record<SatuanBarang, { light: string; dark: string }> = {
+  pcs: { light: "text-violet-700", dark: "text-violet-400" },
+  rentengan: { light: "text-emerald-700", dark: "text-emerald-400" },
+  pack: { light: "text-amber-700", dark: "text-amber-400" },
+  dus: { light: "text-[#2d3a8c]", dark: "text-blue-400" },
+};
 
 interface BarangModalProps {
   isOpen: boolean;
@@ -23,9 +41,7 @@ export default function BarangModal({
   const isDark = theme === "dark";
   const [nama, setNama] = useState("");
   const [kategori, setKategori] = useState<Kategori>("Jajanan/Snack");
-  const [qty, setQty] = useState("");
-  const [hargaSatuan, setHargaSatuan] = useState("");
-  const [hargaJual, setHargaJual] = useState("");
+  const [unitFields, setUnitFields] = useState<UnitFieldState>(buildEmptyUnitFields);
   const [catatan, setCatatan] = useState("");
   const [gambar, setGambar] = useState<string | undefined>(undefined);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -35,17 +51,34 @@ export default function BarangModal({
     if (editItem) {
       setNama(editItem.nama);
       setKategori(editItem.kategori);
-      setQty(editItem.qty.toString());
-      setHargaSatuan(editItem.hargaSatuan.toString());
-      setHargaJual((editItem.hargaJual || editItem.hargaSatuan).toString());
+      setUnitFields({
+        pcs: {
+          qty: (editItem.qtyPcs ?? 0).toString(),
+          beli: (editItem.hargaSatuanPcs ?? 0).toString(),
+          jual: (editItem.hargaJualPcs ?? 0).toString(),
+        },
+        rentengan: {
+          qty: (editItem.qtyRentengan ?? 0).toString(),
+          beli: (editItem.hargaSatuanRentengan ?? 0).toString(),
+          jual: (editItem.hargaJualRentengan ?? 0).toString(),
+        },
+        pack: {
+          qty: (editItem.qtyPack ?? 0).toString(),
+          beli: (editItem.hargaSatuanPack ?? 0).toString(),
+          jual: (editItem.hargaJualPack ?? 0).toString(),
+        },
+        dus: {
+          qty: editItem.qty.toString(),
+          beli: editItem.hargaSatuan.toString(),
+          jual: (editItem.hargaJual || editItem.hargaSatuan).toString(),
+        },
+      });
       setCatatan(editItem.catatan);
       setGambar(editItem.gambar);
     } else {
       setNama("");
       setKategori("Jajanan/Snack");
-      setQty("");
-      setHargaSatuan("");
-      setHargaJual("");
+      setUnitFields(buildEmptyUnitFields());
       setCatatan("");
       setGambar(undefined);
     }
@@ -53,15 +86,24 @@ export default function BarangModal({
   }, [editItem, isOpen]);
 
   const subtotal = useMemo(() => {
-    return (parseInt(qty) || 0) * (parseInt(hargaSatuan) || 0);
-  }, [qty, hargaSatuan]);
+    return SATUAN_LIST.reduce((sum, s) => {
+      const f = unitFields[s];
+      return sum + (parseInt(f.qty, 10) || 0) * (parseInt(f.beli, 10) || 0);
+    }, 0);
+  }, [unitFields]);
 
   const validate = (): boolean => {
     const e: Record<string, string> = {};
     if (!nama.trim()) e.nama = "Wajib diisi";
-    if (!qty || parseInt(qty) <= 0) e.qty = "Harus > 0";
-    if (!hargaSatuan || parseInt(hargaSatuan) < 0) e.hargaSatuan = "Tidak valid";
-    if (!hargaJual || parseInt(hargaJual) < 0) e.hargaJual = "Tidak valid";
+    for (const s of SATUAN_LIST) {
+      const f = unitFields[s];
+      const q = f.qty === "" ? 0 : parseInt(f.qty, 10);
+      const b = f.beli === "" ? 0 : parseInt(f.beli, 10);
+      const j = f.jual === "" ? 0 : parseInt(f.jual, 10);
+      if (Number.isNaN(q) || q < 0) e[`${s}-qty`] = "Tidak valid";
+      if (Number.isNaN(b) || b < 0) e[`${s}-beli`] = "Tidak valid";
+      if (Number.isNaN(j) || j < 0) e[`${s}-jual`] = "Tidak valid";
+    }
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -89,13 +131,23 @@ export default function BarangModal({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate()) return;
+    const toInt = (val: string) => parseInt(val || "0", 10) || 0;
     onSave({
       id: editItem?.id || generateId(),
       nama: nama.trim(),
       kategori,
-      qty: parseInt(qty),
-      hargaSatuan: parseInt(hargaSatuan),
-      hargaJual: parseInt(hargaJual),
+      qty: toInt(unitFields.dus.qty),
+      hargaSatuan: toInt(unitFields.dus.beli),
+      hargaJual: toInt(unitFields.dus.jual),
+      qtyPcs: toInt(unitFields.pcs.qty),
+      hargaSatuanPcs: toInt(unitFields.pcs.beli),
+      hargaJualPcs: toInt(unitFields.pcs.jual),
+      qtyPack: toInt(unitFields.pack.qty),
+      hargaSatuanPack: toInt(unitFields.pack.beli),
+      hargaJualPack: toInt(unitFields.pack.jual),
+      qtyRentengan: toInt(unitFields.rentengan.qty),
+      hargaSatuanRentengan: toInt(unitFields.rentengan.beli),
+      hargaJualRentengan: toInt(unitFields.rentengan.jual),
       catatan: catatan.trim(),
       tanggal: editItem?.tanggal || new Date().toISOString().slice(0, 10),
       gambar,
@@ -195,23 +247,74 @@ export default function BarangModal({
             </select>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label className={labelClass}>Stok (Dus)</label>
-              <input type="number" min="0" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="0" className={inputClass} />
-              {errors.qty && <p className="text-red-400 text-xs mt-1">{errors.qty}</p>}
-            </div>
-            <div>
-              <label className={labelClass}>Beli / Dus</label>
-              <input type="number" min="0" value={hargaSatuan} onChange={(e) => setHargaSatuan(e.target.value)} placeholder="0" className={inputClass} />
-              {errors.hargaSatuan && <p className="text-red-400 text-xs mt-1">{errors.hargaSatuan}</p>}
-            </div>
-            <div>
-              <label className={labelClass}>Jual / Dus</label>
-              <input type="number" min="0" value={hargaJual} onChange={(e) => setHargaJual(e.target.value)} placeholder="0" className={inputClass} />
-              {errors.hargaJual && <p className="text-red-400 text-xs mt-1">{errors.hargaJual}</p>}
-            </div>
-          </div>
+          {/* Per Rentengan, Pack, Dus */}
+          {SATUAN_LIST.map((satuan) => {
+            const meta = SATUAN_META[satuan];
+            const fields = unitFields[satuan];
+            const titleColor = isDark
+              ? UNIT_TITLE_COLORS[satuan].dark
+              : UNIT_TITLE_COLORS[satuan].light;
+            const updateField = (key: "qty" | "beli" | "jual", val: string) =>
+              setUnitFields((prev) => ({
+                ...prev,
+                [satuan]: { ...prev[satuan], [key]: val },
+              }));
+
+            return (
+              <div
+                key={satuan}
+                className={`rounded-xl border p-3 space-y-2 ${isDark ? "border-slate-700 bg-slate-800/60" : "border-slate-200 bg-slate-50/70"}`}
+              >
+                <p className={`text-[11px] font-semibold uppercase tracking-wider ${titleColor}`}>
+                  Per {meta.label}
+                </p>
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div>
+                    <label className={labelClass}>Stok ({meta.short})</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={fields.qty}
+                      onChange={(e) => updateField("qty", e.target.value)}
+                      placeholder="0"
+                      className={inputClass}
+                    />
+                    {errors[`${satuan}-qty`] && (
+                      <p className="text-red-400 text-xs mt-1">{errors[`${satuan}-qty`]}</p>
+                    )}
+                  </div>
+                  <div>
+                    <label className={labelClass}>Beli / {meta.short}</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={fields.beli}
+                      onChange={(e) => updateField("beli", e.target.value)}
+                      placeholder="0"
+                      className={inputClass}
+                    />
+                    {errors[`${satuan}-beli`] && (
+                      <p className="text-red-400 text-xs mt-1">{errors[`${satuan}-beli`]}</p>
+                    )}
+                  </div>
+                  <div>
+                    <label className={labelClass}>Jual / {meta.short}</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={fields.jual}
+                      onChange={(e) => updateField("jual", e.target.value)}
+                      placeholder="0"
+                      className={inputClass}
+                    />
+                    {errors[`${satuan}-jual`] && (
+                      <p className="text-red-400 text-xs mt-1">{errors[`${satuan}-jual`]}</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
 
           {/* Live subtotal */}
           <div className={`rounded-lg px-3 py-2.5 ${isDark ? "bg-slate-700/50" : "bg-slate-50"}`}>
@@ -228,13 +331,13 @@ export default function BarangModal({
             <textarea value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="Opsional..." rows={2} className={`${inputClass} resize-none`} />
           </div>
 
-          <div className="flex gap-2 pt-1">
+          <div className="flex gap-2.5 pt-2">
             <button type="button" onClick={onClose}
-              className={`flex-1 py-2.5 rounded-lg text-sm font-medium ${isDark ? "bg-slate-700 text-slate-300 hover:bg-slate-600" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>
+              className={`flex-1 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer active:scale-[0.98] ${isDark ? "bg-slate-700 text-slate-300 hover:bg-slate-600" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>
               Batal
             </button>
             <button type="submit"
-              className="flex-1 py-2.5 rounded-lg text-sm font-medium bg-blue-500 text-white hover:bg-blue-600 transition-colors">
+              className="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-[#2d3a8c] text-white hover:bg-[#232e70] shadow-sm shadow-[#2d3a8c]/20 transition-all cursor-pointer active:scale-[0.98]">
               {editItem ? "Simpan" : "Tambah"}
             </button>
           </div>

@@ -5,8 +5,8 @@ import { Grid3X3, ListOrdered, BarChart3 } from "lucide-react";
 import { useBarangStore } from "@/hooks/useBarangStore";
 import { useCartStore } from "@/hooks/useCartStore";
 import { useTransaksiStore } from "@/hooks/useTransaksiStore";
-import { Barang, Kategori, SortOption, MetodePembayaran, Transaksi } from "@/lib/types";
-import { exportCSV, generateId } from "@/lib/utils";
+import { Barang, Kategori, SortOption, MetodePembayaran, Transaksi, SatuanBarang } from "@/lib/types";
+import { exportCSV, generateId, getBarangUnitBeli, getBarangUnitJual, getBarangUnitStock, SATUAN_META } from "@/lib/utils";
 import StatCards from "./StatCards";
 import Toolbar from "./Toolbar";
 import DataTable from "./DataTable";
@@ -34,6 +34,7 @@ export default function Dashboard() {
   // Product page state
   const [search, setSearch] = useState("");
   const [kategoriFilter, setKategoriFilter] = useState<Kategori | "Semua">("Semua");
+  const [satuanFilter, setSatuanFilter] = useState<SatuanBarang | "Semua">("Semua");
   const [sortOption, setSortOption] = useState<SortOption>("subtotal-desc");
   const [modalOpen, setModalOpen] = useState(false);
   const [editItem, setEditItem] = useState<Barang | null>(null);
@@ -41,8 +42,6 @@ export default function Dashboard() {
   const [confirmReset, setConfirmReset] = useState(false);
 
   // Checkout / payment state
-  const [checkoutCustomerName, setCheckoutCustomerName] = useState("");
-  const [checkoutAlamat, setCheckoutAlamat] = useState("");
   const [completedTransaksi, setCompletedTransaksi] = useState<Transaksi | null>(null);
 
   // Ringkasan date range
@@ -58,8 +57,8 @@ export default function Dashboard() {
   }, []);
 
   const filteredData = useMemo(
-    () => store.getFilteredData(search, kategoriFilter, sortOption),
-    [store, search, kategoriFilter, sortOption]
+    () => store.getFilteredData(search, kategoriFilter, sortOption, satuanFilter),
+    [store, search, kategoriFilter, sortOption, satuanFilter]
   );
 
   const handleAdd = useCallback(() => { setEditItem(null); setModalOpen(true); }, []);
@@ -90,9 +89,7 @@ export default function Dashboard() {
     setSubView("checkout");
   }, [cartStore.cart.length]);
 
-  const handleProceedToPayment = useCallback((customerName: string, alamat: string) => {
-    setCheckoutCustomerName(customerName);
-    setCheckoutAlamat(alamat);
+  const handleProceedToPayment = useCallback(() => {
     setSubView("payment");
   }, []);
 
@@ -102,16 +99,20 @@ export default function Dashboard() {
       id: generateId(),
       tanggal: now.toISOString().slice(0, 10),
       waktu: now.toTimeString().slice(0, 5),
-      namaCustomer: checkoutCustomerName,
-      alamat: checkoutAlamat || undefined,
-      items: cartStore.cart.map((c) => ({
-        namaBarang: c.barang.nama,
-        gambar: c.barang.gambar,
-        jumlah: c.jumlah,
-        hargaSatuan: c.barang.hargaSatuan,
-        hargaJual: c.barang.hargaJual,
-        subtotal: c.jumlah * c.barang.hargaJual,
-      })),
+      namaCustomer: "",
+      items: cartStore.cart.map((c) => {
+        const beli = getBarangUnitBeli(c.barang, c.satuan);
+        const jual = getBarangUnitJual(c.barang, c.satuan);
+        return {
+          namaBarang: c.barang.nama,
+          gambar: c.barang.gambar,
+          satuan: c.satuan,
+          jumlah: c.jumlah,
+          hargaSatuan: beli,
+          hargaJual: jual,
+          subtotal: c.jumlah * jual,
+        };
+      }),
       subtotal: cartStore.subtotal,
       total: cartStore.subtotal,
       keuntungan: cartStore.totalKeuntungan,
@@ -121,16 +122,32 @@ export default function Dashboard() {
       kasir: "admin",
     };
 
-    // Deduct stock
+    // Deduct stock per product and unit
+    const deductions = new Map<string, Partial<Record<SatuanBarang, number>>>();
     cartStore.cart.forEach((c) => {
-      store.updateBarang(c.barang.id, { qty: c.barang.qty - c.jumlah });
+      const current = deductions.get(c.barang.id) ?? {};
+      current[c.satuan] = (current[c.satuan] ?? 0) + c.jumlah;
+      deductions.set(c.barang.id, current);
+    });
+    deductions.forEach((dec, barangId) => {
+      const currentBarang = store.data.find((b) => b.id === barangId);
+      if (!currentBarang) return;
+      const updates: Partial<Omit<Barang, "id">> = {};
+      (Object.keys(dec) as SatuanBarang[]).forEach((satuan) => {
+        const count = dec[satuan] ?? 0;
+        if (count > 0) {
+          const key = SATUAN_META[satuan].qtyKey;
+          updates[key] = Math.max(0, getBarangUnitStock(currentBarang, satuan) - count);
+        }
+      });
+      store.updateBarang(barangId, updates);
     });
 
     transaksiStore.addTransaksi(transaksi);
     setCompletedTransaksi(transaksi);
     cartStore.clearCart();
     setSubView("receipt");
-  }, [checkoutCustomerName, checkoutAlamat, cartStore, store, transaksiStore]);
+  }, [cartStore, store, transaksiStore]);
 
   const handleReceiptDone = useCallback(() => {
     setCompletedTransaksi(null);
@@ -177,6 +194,7 @@ export default function Dashboard() {
       <BuatTransaksi
         products={store.data}
         cart={cartStore.cart}
+        subtotal={cartStore.subtotal}
         totalItems={cartStore.totalItems}
         onSetQuantity={cartStore.setQuantity}
         onBack={() => {
@@ -222,14 +240,25 @@ export default function Dashboard() {
     );
   }
 
+  const viewTitles: Record<AppView, string> = {
+    produk: "Produk & Stok",
+    transaksi: "Transaksi",
+    ringkasan: "Ringkasan Penjualan",
+  };
+
   return (
-    <div className="min-h-screen transition-colors pb-20 bg-slate-50">
-      <div className="max-w-5xl mx-auto px-4 py-5 sm:py-8">
+    <div className="min-h-screen transition-colors pb-24 bg-slate-50">
+      <div className="max-w-5xl mx-auto px-4 py-4 sm:py-6">
         {/* Header */}
-        <header className="mb-6">
-          {/* ── NAMA TOKO — ganti teks di bawah ini ── */}
-          <h1 className="text-xl font-black uppercase tracking-wide text-slate-900 leading-tight">
-          </h1>
+        <header className="mb-4 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              AJI BURHAN UDIN
+            </p>
+            <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900">
+              {viewTitles[activeView]}
+            </h1>
+          </div>
         </header>
 
         {/* === PRODUK VIEW === */}
@@ -237,7 +266,14 @@ export default function Dashboard() {
           <>
             {/* Stats */}
             <section className="mb-5">
-              <StatCards totalNilai={store.totalNilai} totalJenis={store.totalJenis} totalQty={store.totalQty} />
+              <StatCards
+                totalNilai={store.totalNilai}
+                totalJenis={store.totalJenis}
+                totalQty={store.totalQty}
+                totalQtyPcs={store.totalQtyPcs}
+                totalQtyPack={store.totalQtyPack}
+                totalQtyRentengan={store.totalQtyRentengan}
+              />
             </section>
 
             {/* Toolbar */}
@@ -245,9 +281,11 @@ export default function Dashboard() {
               <Toolbar
                 search={search} onSearchChange={setSearch}
                 kategoriFilter={kategoriFilter} onKategoriChange={setKategoriFilter}
+                satuanFilter={satuanFilter} onSatuanChange={setSatuanFilter}
                 sortOption={sortOption} onSortChange={setSortOption}
                 onAdd={handleAdd} onExport={() => exportCSV(store.data)}
                 onReset={() => setConfirmReset(true)} totalItems={filteredData.length}
+                allProducts={store.data}
               />
             </section>
 
@@ -255,6 +293,7 @@ export default function Dashboard() {
             <section>
               <DataTable
                 data={filteredData}
+                satuanFilter={satuanFilter}
                 onEdit={handleEdit}
                 onDelete={(id) => setDeleteId(id)}
               />
@@ -291,39 +330,43 @@ export default function Dashboard() {
         {/* Footer */}
         <footer className="mt-6 text-center">
           <p className="text-[11px] text-slate-300">
-            © 2026 Dewanda Dashboard
+            © 2026 AJI BURHAN UDIN Dashboard
           </p>
         </footer>
       </div>
 
       {/* Bottom Navigation */}
       <nav
-        className="fixed bottom-0 left-0 right-0 z-30 border-t bg-white border-slate-200"
+        className="fixed bottom-0 left-0 right-0 z-30 border-t bg-white/95 backdrop-blur-md border-slate-200/80 shadow-[0_-4px_20px_rgba(15,23,42,0.04)]"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
-        <div className="max-w-5xl mx-auto flex">
+        <div className="max-w-5xl mx-auto flex px-2">
           {(
             [
-              { view: "produk" as AppView, icon: <Grid3X3 className="w-[22px] h-[22px]" />, label: "Produk" },
-              { view: "transaksi" as AppView, icon: <ListOrdered className="w-[22px] h-[22px]" />, label: "Transaksi" },
-              { view: "ringkasan" as AppView, icon: <BarChart3 className="w-[22px] h-[22px]" />, label: "Ringkasan" },
+              { view: "produk" as AppView, icon: <Grid3X3 className="w-5 h-5" />, label: "Produk" },
+              { view: "transaksi" as AppView, icon: <ListOrdered className="w-5 h-5" />, label: "Transaksi" },
+              { view: "ringkasan" as AppView, icon: <BarChart3 className="w-5 h-5" />, label: "Ringkasan" },
             ] as const
           ).map(({ view, icon, label }) => {
             const isActive = activeView === view;
             return (
               <button
                 key={view}
+                type="button"
                 onClick={() => { setActiveView(view); setSubView("list"); }}
-                className={`relative flex-1 flex flex-col items-center gap-1.5 py-4 text-xs font-semibold transition-all ${isActive
-                  ? "text-[#2d3a8c]"
-                  : "text-slate-400 hover:text-slate-600"
-                  }`}
+                className={`relative flex-1 flex flex-col items-center gap-1 py-2.5 my-1 rounded-xl text-[11px] font-semibold transition-all cursor-pointer active:scale-95 ${
+                  isActive
+                    ? "text-[#2d3a8c]"
+                    : "text-slate-400 hover:text-slate-600 hover:bg-slate-50"
+                }`}
               >
                 <span
-                  className={`absolute top-0 left-5 right-5 h-[2.5px] rounded-full transition-all duration-300 ${isActive ? "bg-[#2d3a8c]" : "opacity-0"
-                    }`}
-                />
-                {icon}
+                  className={`px-4 py-1 rounded-full transition-colors ${
+                    isActive ? "bg-[#2d3a8c]/10" : "bg-transparent"
+                  }`}
+                >
+                  {icon}
+                </span>
                 <span>{label}</span>
               </button>
             );

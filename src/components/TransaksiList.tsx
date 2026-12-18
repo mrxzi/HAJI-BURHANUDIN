@@ -1,7 +1,7 @@
 "use client";
 
 import { Transaksi } from "@/lib/types";
-import { formatRupiah } from "@/lib/utils";
+import { formatRupiah, formatUnitSummary, getSatuanBadgeClass, getSatuanLabel } from "@/lib/utils";
 import { useTheme } from "./ThemeProvider";
 import { Plus, Receipt, Trash2 } from "lucide-react";
 
@@ -24,8 +24,9 @@ export default function TransaksiList({
   return (
     <div className="space-y-4">
       <button
+        type="button"
         onClick={onAddTransaksi}
-        className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold bg-[#2d3a8c] text-white hover:bg-[#252f73] transition-colors"
+        className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl text-sm font-semibold bg-[#2d3a8c] text-white hover:bg-[#232e70] shadow-sm shadow-[#2d3a8c]/20 transition-all cursor-pointer active:scale-[0.98]"
       >
         <Plus className="w-4 h-4" />
         Tambah Transaksi
@@ -66,14 +67,14 @@ export default function TransaksiList({
                       isDark ? "text-white" : "text-slate-900"
                     }`}
                   >
-                    {tx.namaCustomer || "Customer"}
+                    {tx.namaCustomer || `Transaksi #${tx.id.slice(0, 8)}`}
                   </p>
                   <p
                     className={`text-xs ${
                       isDark ? "text-slate-500" : "text-slate-400"
                     }`}
                   >
-                    {tx.tanggal} {tx.waktu} · #{tx.id.slice(0, 8)}
+                    {tx.tanggal} · {tx.waktu} · {formatUnitSummary(tx.items, true)}
                   </p>
                 </div>
                 <p
@@ -86,13 +87,23 @@ export default function TransaksiList({
               </div>
 
               <div
-                className={`text-xs space-y-0.5 mb-2 ${
+                className={`text-xs space-y-1 mb-3 ${
                   isDark ? "text-slate-400" : "text-slate-500"
                 }`}
               >
                 {tx.items.slice(0, 3).map((item, idx) => (
-                  <p key={idx}>
-                    {item.jumlah} dus {item.namaBarang}
+                  <p key={idx} className="flex items-center gap-1.5">
+                    <span
+                      className={`text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded ${getSatuanBadgeClass(
+                        item.satuan ?? "dus",
+                        isDark
+                      )}`}
+                    >
+                      {getSatuanLabel(item.satuan)}
+                    </span>
+                    <span>
+                      {item.jumlah}× {item.namaBarang}
+                    </span>
                   </p>
                 ))}
                 {tx.items.length > 3 && (
@@ -118,24 +129,26 @@ export default function TransaksiList({
                     ? "💵 Tunai"
                     : "💳 Non Tunai"}
                 </span>
-                <div className="flex gap-1">
+                <div className="flex gap-1.5">
                   <button
+                    type="button"
                     onClick={() => onViewReceipt(tx)}
-                    className={`p-1.5 rounded-lg ${
+                    className={`w-8 h-8 rounded-lg inline-flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
                       isDark
-                        ? "text-slate-400 hover:bg-slate-700"
-                        : "text-slate-400 hover:bg-slate-100"
+                        ? "bg-slate-700/70 text-slate-300 hover:bg-slate-700"
+                        : "bg-slate-100 text-slate-500 hover:bg-[#2d3a8c]/10 hover:text-[#2d3a8c]"
                     }`}
                     title="Lihat Struk"
                   >
                     <Receipt className="w-4 h-4" />
                   </button>
                   <button
+                    type="button"
                     onClick={() => onDelete(tx.id)}
-                    className={`p-1.5 rounded-lg ${
+                    className={`w-8 h-8 rounded-lg inline-flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
                       isDark
-                        ? "text-slate-500 hover:bg-slate-700 hover:text-red-400"
-                        : "text-slate-300 hover:bg-slate-100 hover:text-red-500"
+                        ? "bg-slate-700/70 text-slate-400 hover:bg-red-900/40 hover:text-red-400"
+                        : "bg-red-50 text-red-500 hover:bg-red-100"
                     }`}
                     title="Hapus"
                   >

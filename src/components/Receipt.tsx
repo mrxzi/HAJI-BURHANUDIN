@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { CheckCircle, Share2, Download, Printer, Loader2 } from "lucide-react";
 import { Transaksi } from "@/lib/types";
-import { formatRupiah } from "@/lib/utils";
+import { formatRupiah, formatUnitSummary, getSatuanShort } from "@/lib/utils";
 import { printReceiptBluetooth } from "@/lib/bluetooth-print";
 
 interface ReceiptProps {
@@ -33,20 +33,21 @@ export default function Receipt({ transaksi, onDone }: ReceiptProps) {
     // Create a text receipt and download it
     const lines = [
       "================================",
-      "          NUSAJAYA",
+      "         TERIMA KASIH!",
+      "        HAJI BURHANUDIN",
       "================================",
       "",
-      `Nama   : ${transaksi.namaCustomer || "-"}`,
+      ...(transaksi.namaCustomer ? [`Nama   : ${transaksi.namaCustomer}`] : []),
       ...(transaksi.alamat ? [`Alamat : ${transaksi.alamat}`] : []),
       `Tgl    : ${transaksi.tanggal}`,
       `Waktu  : ${transaksi.waktu}`,
       `Kasir  : ${transaksi.kasir}`,
       `ID     : ${transaksi.id}`,
-      `T.Dus  : ${transaksi.items.reduce((sum: number, item: { jumlah: number }) => sum + item.jumlah, 0)} dus`,
+      `Total  : ${formatUnitSummary(transaksi.items, true)}`,
       "--------------------------------",
       ...transaksi.items.flatMap(item => [
         item.namaBarang,
-        `${item.jumlah} dus x ${new Intl.NumberFormat("id-ID").format(item.hargaJual)}     ${new Intl.NumberFormat("id-ID").format(item.subtotal)}`,
+        `${item.jumlah} ${getSatuanShort(item.satuan)} x ${new Intl.NumberFormat("id-ID").format(item.hargaJual)}     ${new Intl.NumberFormat("id-ID").format(item.subtotal)}`,
       ]),
       "--------------------------------",
       `Sub Total    Rp ${new Intl.NumberFormat("id-ID").format(transaksi.subtotal)}`,
@@ -57,7 +58,7 @@ export default function Receipt({ transaksi, onDone }: ReceiptProps) {
       "--------------------------------",
       "",
       "        Terima Kasih!",
-      "    Powered by NUSAJAYA",
+      "   Powered by HAJI BURHANUDIN",
       "================================",
     ];
 
@@ -124,21 +125,23 @@ export default function Receipt({ transaksi, onDone }: ReceiptProps) {
           />
 
           <div className="px-5 py-4">
-            {/* Store logo */}
+            {/* Store header */}
             <div className="text-center mb-4">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/logo.png"
-                alt="Logo"
-                className="inline-block h-[120px] w-auto"
-              />
+              <p className="text-lg font-extrabold tracking-wider text-slate-900">
+                TERIMA KASIH!
+              </p>
+              <p className="text-xs font-bold tracking-wider text-slate-500 mt-0.5">
+                HAJI BURHANUDIN
+              </p>
             </div>
 
             {/* Transaction details */}
             <div className="border-t border-dashed py-3 space-y-1 text-xs border-slate-300 text-slate-500"
               style={{ fontFamily: "'Courier New', monospace" }}
             >
-              <div className="flex justify-between"><span>Nama</span><span className="font-bold text-blue-500">{transaksi.namaCustomer || "-"}</span></div>
+              {transaksi.namaCustomer && (
+                <div className="flex justify-between"><span>Nama</span><span className="font-bold text-blue-500">{transaksi.namaCustomer}</span></div>
+              )}
               {transaksi.alamat && (
                 <div className="flex justify-between"><span>Alamat</span><span className="text-right max-w-[55%] font-bold text-blue-500">{transaksi.alamat}</span></div>
               )}
@@ -146,7 +149,7 @@ export default function Receipt({ transaksi, onDone }: ReceiptProps) {
               <div className="flex justify-between"><span>Waktu</span><span>{transaksi.waktu}</span></div>
               <div className="flex justify-between"><span>Kasir</span><span>{transaksi.kasir}</span></div>
               <div className="flex justify-between"><span>ID</span><span>{transaksi.id}</span></div>
-              <div className="flex justify-between"><span>Total Dus</span><span>{transaksi.items.reduce((sum, item) => sum + item.jumlah, 0)} dus</span></div>
+              <div className="flex justify-between"><span>Total Item</span><span>{formatUnitSummary(transaksi.items)}</span></div>
             </div>
 
             {/* Items */}
@@ -159,7 +162,7 @@ export default function Receipt({ transaksi, onDone }: ReceiptProps) {
                     {item.namaBarang}
                   </p>
                   <div className="flex justify-between text-xs text-slate-500">
-                    <span>{item.jumlah} dus × {new Intl.NumberFormat("id-ID").format(item.hargaJual)}</span>
+                    <span>{item.jumlah} {getSatuanShort(item.satuan)} × {new Intl.NumberFormat("id-ID").format(item.hargaJual)}</span>
                     <span>{new Intl.NumberFormat("id-ID").format(item.subtotal)}</span>
                   </div>
                 </div>
@@ -198,7 +201,7 @@ export default function Receipt({ transaksi, onDone }: ReceiptProps) {
             {/* Footer */}
             <div className="border-t border-dashed pt-3 pb-1 text-center border-slate-300">
               <p className="text-xs text-slate-500">Powered By</p>
-              <p className="text-xs font-bold text-slate-700 mt-1">NUSAJAYA</p>
+              <p className="text-xs font-bold text-slate-700 mt-1">HAJI BURHANUDIN</p>
             </div>
           </div>
 
