@@ -253,7 +253,7 @@ export default function Dashboard() {
         <header className="mb-4 flex items-center justify-between">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              AJI BURHAN UDIN
+              HAJI BURHANUDIN
             </p>
             <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900">
               {viewTitles[activeView]}
@@ -330,7 +330,7 @@ export default function Dashboard() {
         {/* Footer */}
         <footer className="mt-6 text-center">
           <p className="text-[11px] text-slate-300">
-            © 2026 AJI BURHAN UDIN Dashboard
+            © 2026 HAJI BURHANUDIN Dashboard
           </p>
         </footer>
       </div>
@@ -354,16 +354,14 @@ export default function Dashboard() {
                 key={view}
                 type="button"
                 onClick={() => { setActiveView(view); setSubView("list"); }}
-                className={`relative flex-1 flex flex-col items-center gap-1 py-2.5 my-1 rounded-xl text-[11px] font-semibold transition-all cursor-pointer active:scale-95 ${
-                  isActive
+                className={`relative flex-1 flex flex-col items-center gap-1 py-2.5 my-1 rounded-xl text-[11px] font-semibold transition-all cursor-pointer active:scale-95 ${isActive
                     ? "text-[#2d3a8c]"
                     : "text-slate-400 hover:text-slate-600 hover:bg-slate-50"
-                }`}
+                  }`}
               >
                 <span
-                  className={`px-4 py-1 rounded-full transition-colors ${
-                    isActive ? "bg-[#2d3a8c]/10" : "bg-transparent"
-                  }`}
+                  className={`px-4 py-1 rounded-full transition-colors ${isActive ? "bg-[#2d3a8c]/10" : "bg-transparent"
+                    }`}
                 >
                   {icon}
                 </span>
