@@ -29,19 +29,23 @@ export default function Receipt({ transaksi, onDone }: ReceiptProps) {
     }
   };
 
+  const kasirLabel =
+    !transaksi.kasir || transaksi.kasir === "admin"
+      ? "HAJI BURHANUDIN"
+      : transaksi.kasir;
+
   const handleDownload = () => {
     // Create a text receipt and download it
     const lines = [
       "================================",
       "         TERIMA KASIH!",
-      "        HAJI BURHANUDIN",
       "================================",
       "",
       ...(transaksi.namaCustomer ? [`Nama   : ${transaksi.namaCustomer}`] : []),
       ...(transaksi.alamat ? [`Alamat : ${transaksi.alamat}`] : []),
       `Tgl    : ${transaksi.tanggal}`,
       `Waktu  : ${transaksi.waktu}`,
-      `Kasir  : ${transaksi.kasir}`,
+      `Kasir  : ${kasirLabel}`,
       `ID     : ${transaksi.id}`,
       `Total  : ${formatUnitSummary(transaksi.items, true)}`,
       "--------------------------------",
@@ -130,9 +134,6 @@ export default function Receipt({ transaksi, onDone }: ReceiptProps) {
               <p className="text-lg font-extrabold tracking-wider text-slate-900">
                 TERIMA KASIH!
               </p>
-              <p className="text-xs font-bold tracking-wider text-slate-500 mt-0.5">
-                HAJI BURHANUDIN
-              </p>
             </div>
 
             {/* Transaction details */}
@@ -147,7 +148,7 @@ export default function Receipt({ transaksi, onDone }: ReceiptProps) {
               )}
               <div className="flex justify-between"><span>Tanggal</span><span>{transaksi.tanggal}</span></div>
               <div className="flex justify-between"><span>Waktu</span><span>{transaksi.waktu}</span></div>
-              <div className="flex justify-between"><span>Kasir</span><span>{transaksi.kasir}</span></div>
+              <div className="flex justify-between"><span>Kasir</span><span>{kasirLabel}</span></div>
               <div className="flex justify-between"><span>ID</span><span>{transaksi.id}</span></div>
               <div className="flex justify-between"><span>Total Item</span><span>{formatUnitSummary(transaksi.items)}</span></div>
             </div>

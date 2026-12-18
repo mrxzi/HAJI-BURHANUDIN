@@ -48,13 +48,12 @@ export async function buildReceiptEscPos(transaksi: Transaksi): Promise<Uint8Arr
   cmd(0x1b, 0x40); // ESC @ init
   cmd(0x1b, 0x74, 0x00); // ESC t 0 — PC437
 
-  // Header: TERIMA KASIH! & HAJI BURHANUDIN
+  // Header: TERIMA KASIH!
   cmd(0x1b, 0x61, 0x01); // center
   cmd(0x1b, 0x45, 0x01); // bold
   cmd(0x1d, 0x21, 0x11); // 2x width + 2x height
   push("TERIMA KASIH!\n");
   cmd(0x1d, 0x21, 0x00);
-  push("HAJI BURHANUDIN\n");
   cmd(0x1b, 0x45, 0x00);
   push("\n");
   cmd(0x1b, 0x61, 0x00); // left
@@ -69,7 +68,11 @@ export async function buildReceiptEscPos(transaksi: Transaksi): Promise<Uint8Arr
   }
   push(`Tgl    : ${transaksi.tanggal}\n`);
   push(`Waktu  : ${transaksi.waktu}\n`);
-  push(`Kasir  : ${transaksi.kasir}\n`);
+  const kasirLabel =
+    !transaksi.kasir || transaksi.kasir === "admin"
+      ? "HAJI BURHANUDIN"
+      : transaksi.kasir;
+  push(`Kasir  : ${kasirLabel}\n`);
   push(`ID     : ${transaksi.id}\n`);
   push(`T.Item : ${formatUnitSummary(transaksi.items, true)}\n`);
   push("\n");

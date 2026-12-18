@@ -119,7 +119,7 @@ export default function Dashboard() {
       metodePembayaran: metode,
       cashDibayar: cashDibayar,
       kembalian: Math.max(0, cashDibayar - cartStore.subtotal),
-      kasir: "admin",
+      kasir: "HAJI BURHANUDIN",
     };
 
     // Deduct stock per product and unit
